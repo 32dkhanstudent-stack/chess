@@ -10,13 +10,12 @@
     input, select, button { padding: 8px; border-radius: 4px; border: 1px solid #444; background: #161512; color: #fff; }
     button { background: #3692e7; border: none; cursor: pointer; font-weight: bold; }
     button.green { background: #629924; }
-    button.red { background: #c33; }
     #board { display: grid; grid-template-columns: repeat(8, 45px); grid-template-rows: repeat(8, 45px); border: 2px solid #444; user-select: none; }
     .sq { width: 45px; height: 45px; display: flex; align-items: center; justify-content: center; font-size: 32px; cursor: pointer; }
     .light { background: #f0d9b5; color: #000; }
     .dark { background: #b58863; color: #000; }
     .sel { background: #829769 !important; }
-    #log { width: 360px; height: 110px; background: #000; color: #0f0; font: 11px monospace; padding: 6px; overflow-y: auto; margin-top: 10px; box-sizing: border-box; }
+    #log { width: 360px; height: 120px; background: #000; color: #0f0; font: 11px monospace; padding: 6px; overflow-y: auto; margin-top: 10px; box-sizing: border-box; }
   </style>
 </head>
 <body>
@@ -50,7 +49,8 @@
       l.scrollTop = l.scrollHeight;
     }
     function stat(m) { document.getElementById('status').innerText = m; }
-    function hdr() { return { 'Authorization': 'Bearer ' + localStorage.getItem('ltok') }; }
+    function cleanToken(raw) { return (raw || '').replace(/[^a-zA-Z0-9_-]/g, ''); }
+    function hdr() { return { 'Authorization': 'Bearer ' + cleanToken(localStorage.getItem('ltok')) }; }
 
     function resetBoard() {
       grid = {};
@@ -69,11 +69,9 @@
       const from = m.slice(0, 2), to = m.slice(2, 4), prom = m.charAt(4);
       let piece = grid[from];
       if (!piece) return;
-      // En passant capture
       if ((piece === 'P' || piece === 'p') && from.charAt(0) !== to.charAt(0) && !grid[to]) {
         delete grid[to.charAt(0) + from.charAt(1)];
       }
-      // Castling rook move
       if (piece === 'K' && from === 'e1' && to === 'g1') { grid['f1'] = 'R'; delete grid['h1']; }
       if (piece === 'K' && from === 'e1' && to === 'c1') { grid['d1'] = 'R'; delete grid['a1']; }
       if (piece === 'k' && from === 'e8' && to === 'g8') { grid['f8'] = 'r'; delete grid['h8']; }
@@ -127,13 +125,24 @@
       }
     }
 
+    async function testReachability() {
+      log('Origin: ' + window.location.origin);
+      try {
+        const r = await fetch(API + '/tv/channels');
+        log('Lichess server reachable: ' + (r.ok ? 'YES' : 'HTTP ' + r.status));
+      } catch (e) {
+        log('BLOCKED: Browser/network cannot reach Lichess (' + e.message + ')');
+      }
+    }
+
     async function connect() {
       try {
-        const t = document.getElementById('tok').value.trim();
-        if (!t) return stat('Paste a token first!');
+        const t = cleanToken(document.getElementById('tok').value);
+        if (!t) return stat('Paste a valid token first!');
+        document.getElementById('tok').value = t;
         localStorage.setItem('ltok', t);
         stat('Connecting...');
-        log('Checking token...');
+        log('Checking token (' + t.length + ' chars)...');
         const r = await fetch(API + '/account', { headers: hdr() });
         if (!r.ok) return stat('Auth Error: HTTP ' + r.status);
         const u = await r.json();
@@ -214,12 +223,12 @@
       }
     }
 
-    window.onload = function() {
+    window.onload = async function() {
       resetBoard(); draw();
       document.getElementById('connBtn').onclick = connect;
       document.getElementById('seekBtn').onclick = seek;
       document.getElementById('aiBtn').onclick = ai;
-      log('Board loaded.');
+      await testReachability();
       const saved = localStorage.getItem('ltok');
       if (saved) { document.getElementById('tok').value = saved; connect(); }
     };
